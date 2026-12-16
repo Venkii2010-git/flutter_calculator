@@ -37,12 +37,18 @@ jobs:
         run: |
           flutter create . --platforms=android --org com.example --no-pub
           rm -rf test
+
+          # Fix unresolvable bleeding-edge Kotlin stdlib version in generated settings.gradle.kts
+          sed -i 's/id("org.jetbrains.kotlin.android") version "[^"]*"/id("org.jetbrains.kotlin.android") version "2.1.0"/g' android/settings.gradle.kts 2>/dev/null || true
+          sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.1.0"/g' android/settings.gradle 2>/dev/null || true
+
           # Prevent Gradle from auto-downloading a broken NDK package
           INSTALLED_NDK=$(ls -1 "$ANDROID_HOME/ndk" 2>/dev/null | tail -n 1)
           if [ -n "$INSTALLED_NDK" ]; then
             sed -i "s/ndkVersion = flutter.ndkVersion/ndkVersion = \"$INSTALLED_NDK\"/g" android/app/build.gradle.kts 2>/dev/null || true
             sed -i "s/ndkVersion flutter.ndkVersion/ndkVersion \"$INSTALLED_NDK\"/g" android/app/build.gradle 2>/dev/null || true
           fi
+
           flutter pub get
           flutter build apk --release
 
@@ -51,6 +57,7 @@ jobs:
         with:
           name: Flutter-Calculator-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
 
   build-and-deploy-web:
     runs-on: ubuntu-latest
