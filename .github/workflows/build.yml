@@ -37,6 +37,12 @@ jobs:
         run: |
           flutter create . --platforms=android --org com.example --no-pub
           rm -rf test
+          # Prevent Gradle from auto-downloading a broken NDK package
+          INSTALLED_NDK=$(ls -1 "$ANDROID_HOME/ndk" 2>/dev/null | tail -n 1)
+          if [ -n "$INSTALLED_NDK" ]; then
+            sed -i "s/ndkVersion = flutter.ndkVersion/ndkVersion = \"$INSTALLED_NDK\"/g" android/app/build.gradle.kts 2>/dev/null || true
+            sed -i "s/ndkVersion flutter.ndkVersion/ndkVersion \"$INSTALLED_NDK\"/g" android/app/build.gradle 2>/dev/null || true
+          fi
           flutter pub get
           flutter build apk --release
 
