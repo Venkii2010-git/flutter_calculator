@@ -1,12 +1,21 @@
-name: Build Flutter Android APK
+name: Build APK & Deploy Flutter Web
 
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
 jobs:
-  build:
+  build-android:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -24,11 +33,10 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Generate Android Platform Files
-        run: flutter create . --platforms=android --org com.example
-
-      - name: Get Dependencies & Build APK
+      - name: Generate Android Platform Files & Build APK
         run: |
+          flutter create . --platforms=android --org com.example --no-pub
+          rm -rf test
           flutter pub get
           flutter build apk --release
 
@@ -37,3 +45,38 @@ jobs:
         with:
           name: Flutter-Calculator-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+
+  build-and-deploy-web:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Web Platform Files & Build Web
+        run: |
+          flutter create . --platforms=web --no-pub
+          rm -rf test
+          flutter pub get
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          flutter build web --release --base-href "/$REPO_NAME/"
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Web Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
