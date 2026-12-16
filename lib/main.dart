@@ -26,43 +26,61 @@ class CalculatorScreen extends StatefulWidget {
 }
 
 class _CalculatorScreenState extends State<CalculatorScreen> {
+  String _expression = '';
   String _display = '0';
   String _currentInput = '';
   double _firstOperand = 0;
   String _pendingOperator = '';
   bool _resetNext = false;
+  bool _justCalculated = false;
 
   void _onButtonPressed(String label) {
     setState(() {
       if (label == 'C') {
+        _expression = '';
         _display = '0';
         _currentInput = '';
         _firstOperand = 0;
         _pendingOperator = '';
         _resetNext = false;
+        _justCalculated = false;
       } else if (label == '⌫') {
+        if (_justCalculated) {
+          _expression = '';
+          _justCalculated = false;
+          return;
+        }
         if (_currentInput.isNotEmpty && !_resetNext) {
           _currentInput = _currentInput.substring(0, _currentInput.length - 1);
           _display = _currentInput.isEmpty ? '0' : _currentInput;
+          _updateLiveExpression();
         }
       } else if (label == '%') {
         final val = double.tryParse(_display);
         if (val != null) {
           _currentInput = _formatResult(val / 100);
           _display = _currentInput;
+          _resetNext = false;
+          _justCalculated = false;
+          _updateLiveExpression();
         }
       } else if (['+', '-', '×', '÷'].contains(label)) {
-        if (_currentInput.isNotEmpty) {
-          if (_pendingOperator.isNotEmpty && !_resetNext) {
-            _calculate();
-          }
+        if (_pendingOperator.isNotEmpty && !_resetNext && _currentInput.isNotEmpty) {
+          _calculate(keepChaining: true);
+        } else {
           _firstOperand = double.tryParse(_display) ?? 0;
         }
         _pendingOperator = label;
+        _expression = '${_formatResult(_firstOperand)} $label ';
         _resetNext = true;
+        _justCalculated = false;
       } else if (label == '=') {
-        _calculate();
+        _calculate(keepChaining: false);
       } else if (label == '.') {
+        if (_justCalculated) {
+          _expression = '';
+          _justCalculated = false;
+        }
         if (_resetNext) {
           _currentInput = '0.';
           _resetNext = false;
@@ -70,8 +88,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           _currentInput = _currentInput.isEmpty ? '0.' : '$_currentInput.';
         }
         _display = _currentInput;
+        _updateLiveExpression();
       } else {
         // Digit 0-9
+        if (_justCalculated) {
+          _expression = '';
+          _justCalculated = false;
+        }
         if (_resetNext) {
           _currentInput = label;
           _resetNext = false;
@@ -79,13 +102,25 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           _currentInput = (_currentInput == '0') ? label : '$_currentInput$label';
         }
         _display = _currentInput;
+        _updateLiveExpression();
       }
     });
   }
 
-  void _calculate() {
+  void _updateLiveExpression() {
+    if (_pendingOperator.isNotEmpty) {
+      _expression = '${_formatResult(_firstOperand)} $_pendingOperator $_display';
+    } else {
+      _expression = _display;
+    }
+  }
+
+  void _calculate({required bool keepChaining}) {
     final secondOperand = double.tryParse(_display);
     if (secondOperand == null || _pendingOperator.isEmpty) return;
+
+    final firstFormatted = _formatResult(_firstOperand);
+    final secondFormatted = _formatResult(secondOperand);
 
     double result;
     switch (_pendingOperator) {
@@ -100,10 +135,12 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         break;
       case '÷':
         if (secondOperand == 0) {
+          _expression = '$firstFormatted ÷ 0';
           _display = 'Error';
           _currentInput = '';
           _pendingOperator = '';
           _resetNext = true;
+          _justCalculated = true;
           return;
         }
         result = _firstOperand / secondOperand;
@@ -112,10 +149,18 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         return;
     }
 
-    _currentInput = _formatResult(result);
-    _display = _currentInput;
-    _pendingOperator = '';
-    _resetNext = true;
+    final resultFormatted = _formatResult(result);
+    _display = resultFormatted;
+    _currentInput = resultFormatted;
+
+    if (keepChaining) {
+      _firstOperand = result;
+    } else {
+      _expression = '$firstFormatted $_pendingOperator $secondFormatted =';
+      _pendingOperator = '';
+      _resetNext = true;
+      _justCalculated = true;
+    }
   }
 
   String _formatResult(double value) {
@@ -128,7 +173,12 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         .replaceFirst(RegExp(r'\.$'), '');
   }
 
-  Widget _buildButton(String label, {Color bg = const Color(0xFF333333), Color fg = Colors.white, int flex = 1}) {
+  Widget _buildButton(
+    String label, {
+    Color bg = const Color(0xFF333333),
+    Color fg = Colors.white,
+    int flex = 1,
+  }) {
     return Expanded(
       flex: flex,
       child: Padding(
@@ -141,7 +191,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             padding: const EdgeInsets.all(20),
           ),
           onPressed: () => _onButtonPressed(label),
-          child: Text(label, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w500)),
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w500),
+          ),
         ),
       ),
     );
@@ -160,13 +213,36 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
               flex: 2,
               child: Container(
                 alignment: Alignment.bottomRight,
-                padding: const EdgeInsets.all(24),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    _display,
-                    style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w300, color: Colors.white),
-                  ),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      reverse: true,
+                      child: Text(
+                        _expression,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w400,
+                          color: Color(0xFFA5A5A5),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _display,
+                        style: const TextStyle(
+                          fontSize: 64,
+                          fontWeight: FontWeight.w300,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
